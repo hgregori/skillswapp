@@ -2,23 +2,49 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { loginUser } from '@/app/actions/auth';
 
 export default function LoginPage() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setStatusMessage('');
+    setIsError(false);
 
     if (!email || !password) {
+      setIsError(true);
       setStatusMessage('Please fill in both email and password.');
       return;
     }
 
-    // Simulação de login para demonstração
-    setStatusMessage(`Welcome back! Signing in as ${email}...`);
+    setIsLoading(true);
+
+    const response = await loginUser(email, password);
+
+    if (!response.success) {
+      setIsError(true);
+      setStatusMessage(response.error);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsError(false);
+    setStatusMessage(`Welcome back, ${response.user.name}! Redirecting...`);
+
+    // Redireciona de acordo com o tipo de usuário
+    if (response.user.role === 'admin') {
+      router.push('/admin');
+    } else {
+      router.push('/topics'); // Altere para '/dashboard' se preferir
+    }
   }
 
   return (
@@ -51,10 +77,11 @@ export default function LoginPage() {
               id="email"
               type="email"
               required
+              disabled={isLoading}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@byupathway.edu"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition disabled:opacity-60"
             />
           </div>
 
@@ -79,16 +106,23 @@ export default function LoginPage() {
               id="password"
               type={showPassword ? 'text' : 'password'}
               required
+              disabled={isLoading}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition disabled:opacity-60"
             />
           </div>
 
           {/* Feedback visual ao enviar */}
           {statusMessage && (
-            <div className="p-3 rounded-lg bg-[#FFC72C]/20 border border-[#FFC72C] text-xs font-medium text-neutral-900">
+            <div
+              className={`p-3 rounded-lg border text-xs font-medium ${
+                isError
+                  ? 'bg-red-50 border-red-300 text-red-800'
+                  : 'bg-[#FFC72C]/20 border-[#FFC72C] text-neutral-900'
+              }`}
+            >
               {statusMessage}
             </div>
           )}
@@ -96,13 +130,14 @@ export default function LoginPage() {
           {/* Botão Principal */}
           <button
             type="submit"
-            className="w-full py-2.5 px-4 rounded-lg bg-[#FFC72C] hover:bg-[#E5B020] text-neutral-900 font-semibold text-sm transition-colors shadow-sm cursor-pointer"
+            disabled={isLoading}
+            className="w-full py-2.5 px-4 rounded-lg bg-[#FFC72C] hover:bg-[#E5B020] text-neutral-900 font-semibold text-sm transition-colors shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Sign In
+            {isLoading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
 
-        {/* Link para a página de cadastro (próximo passo) */}
+        {/* Link para a página de cadastro */}
         <p className="mt-6 text-center text-sm text-neutral-600">
           Don&apos;t have an account yet?{' '}
           <Link
