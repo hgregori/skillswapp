@@ -141,7 +141,7 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-sm text-neutral-600">
           Don&apos;t have an account yet?{' '}
           <Link
-            href="/signup"
+            href="/dashboard"
             className="font-semibold text-neutral-900 underline decoration-[#FFC72C] decoration-2 underline-offset-4 hover:text-neutral-700"
           >
             Create an account

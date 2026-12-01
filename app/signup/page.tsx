@@ -4,6 +4,24 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signupUser } from '@/app/actions/auth';
+import { signUpSchema } from '@/lib/validations/auth';
+
+const AVAILABLE_TOPICS = [
+  'HTML & CSS',
+  'JavaScript',
+  'TypeScript',
+  'React',
+  'Next.js',
+  'Tailwind CSS',
+  'Node.js',
+  'SQL & Databases',
+  'Git & GitHub',
+  'Python',
+  'UI/UX Design',
+  'Algorithms & Logic',
+  'Software Architeture',
+  'Data Base'
+];
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -15,36 +33,47 @@ export default function SignUpPage() {
   const [course, setCourse] = useState('');
   const [courseStartDate, setCourseStartDate] = useState('');
   const [expectedGraduation, setExpectedGraduation] = useState('');
-  const [skillsInput, setSkillsInput] = useState('');
-  const [interestsInput, setInterestsInput] = useState('');
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [customSkill, setCustomSkill] = useState('');
+  const [customInterest, setCustomInterest] = useState('');
   const [password, setPassword] = useState('');
 
   const [showPassword, setShowPassword] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  function toggleTag(item: string, list: string[], setList: (next: string[]) => void) {
+    if (list.includes(item)) {
+      setList(list.filter((tag) => tag !== item));
+    } else {
+      setList([...list, item]);
+    }
+  }
+
+  function addCustomTag(
+    raw: string,
+    setRaw: (val: string) => void,
+    list: string[],
+    setList: (next: string[]) => void
+  ) {
+    const cleaned = raw.trim();
+    if (!cleaned) return;
+    if (!list.some((tag) => tag.toLowerCase() === cleaned.toLowerCase())) {
+      setList([...list, cleaned]);
+    }
+    setRaw('');
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setStatusMessage('');
+    setFieldErrors({});
     setIsError(false);
 
-    if (password.length < 6) {
-      setIsError(true);
-      setStatusMessage('Password must be at least 6 characters long.');
-      return;
-    }
-
-    setIsLoading(true);
-
-    // Converte "React, TypeScript, SQL" em ['React', 'TypeScript', 'SQL']
-    const parseTags = (raw: string) =>
-      raw
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
-
-    const response = await signupUser({
+    const payload = {
       name: fullName,
       email,
       password,
@@ -53,13 +82,32 @@ export default function SignUpPage() {
       course,
       courseStartDate,
       expectedGraduation,
-      skills: parseTags(skillsInput),
-      interests: parseTags(interestsInput),
-    });
+      skills: selectedSkills,
+      interests: selectedInterests,
+    };
+
+    // Immediate client-side validation check
+    const clientCheck = signUpSchema.safeParse(payload);
+    if (!clientCheck.success) {
+      const flattened = clientCheck.error.flatten();
+      setFieldErrors(flattened.fieldErrors);
+      setIsError(true);
+      setStatusMessage(
+        Object.values(flattened.fieldErrors).flat()[0] ?? 'Please complete all required fields.'
+      );
+      return;
+    }
+
+    setIsLoading(true);
+
+    const response = await signupUser(payload);
 
     if (!response.success) {
       setIsError(true);
       setStatusMessage(response.error);
+      if (response.fieldErrors) {
+        setFieldErrors(response.fieldErrors);
+      }
       setIsLoading(false);
       return;
     }
@@ -72,10 +120,14 @@ export default function SignUpPage() {
     }, 1200);
   }
 
+  // Merge preset options with any custom tags the user added
+  const skillOptions = Array.from(new Set([...AVAILABLE_TOPICS, ...selectedSkills]));
+  const interestOptions = Array.from(new Set([...AVAILABLE_TOPICS, ...selectedInterests]));
+
   return (
     <div className="min-h-[75vh] flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-lg bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8 shadow-sm">
-        {/* Cabeçalho do Card */}
+      <div className="w-full max-w-xl bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+        {/* Card Header */}
         <div className="text-center mb-8">
           <div className="w-10 h-10 rounded-lg bg-[#FFC72C] flex items-center justify-center font-bold text-neutral-900 text-base mx-auto mb-3">
             PW
@@ -88,9 +140,9 @@ export default function SignUpPage() {
           </p>
         </div>
 
-        {/* Formulário */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Nome Completo */}
+        {/* Form (noValidate lets our Zod validator show clean messages for every empty field) */}
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          {/* Full Name */}
           <div>
             <label htmlFor="fullName" className="block text-sm font-medium text-neutral-800 mb-1">
               Full Name
@@ -98,16 +150,18 @@ export default function SignUpPage() {
             <input
               id="fullName"
               type="text"
-              required
               disabled={isLoading}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Your full name"
               className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
             />
+            {fieldErrors.name && (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.name[0]}</p>
+            )}
           </div>
 
-          {/* E-mail e Data de Nascimento */}
+          {/* Email & Birth Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-neutral-800 mb-1">
@@ -116,13 +170,15 @@ export default function SignUpPage() {
               <input
                 id="email"
                 type="email"
-                required
                 disabled={isLoading}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@byupathway.edu"
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
               />
+              {fieldErrors.email && (
+                <p className="mt-1 text-xs text-red-600">{fieldErrors.email[0]}</p>
+              )}
             </div>
 
             <div>
@@ -132,16 +188,18 @@ export default function SignUpPage() {
               <input
                 id="birthDate"
                 type="date"
-                required
                 disabled={isLoading}
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
               />
+              {fieldErrors.birthDate && (
+                <p className="mt-1 text-xs text-red-600">{fieldErrors.birthDate[0]}</p>
+              )}
             </div>
           </div>
 
-          {/* Seletor de Papel (Freshman ou Senior Mentor) */}
+          {/* Role Selector */}
           <div>
             <span className="block text-sm font-medium text-neutral-800 mb-1">
               I am joining as a:
@@ -175,7 +233,7 @@ export default function SignUpPage() {
             </div>
           </div>
 
-          {/* Curso */}
+          {/* Course */}
           <div>
             <label htmlFor="course" className="block text-sm font-medium text-neutral-800 mb-1">
               Course / Degree Program
@@ -183,16 +241,18 @@ export default function SignUpPage() {
             <input
               id="course"
               type="text"
-              required
               disabled={isLoading}
               value={course}
               onChange={(e) => setCourse(e.target.value)}
               placeholder="e.g., Software Development"
               className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
             />
+            {fieldErrors.course && (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.course[0]}</p>
+            )}
           </div>
 
-          {/* Início do Curso e Expectativa de Graduação */}
+          {/* Start Date & Expected Graduation */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="courseStartDate" className="block text-sm font-medium text-neutral-800 mb-1">
@@ -201,12 +261,14 @@ export default function SignUpPage() {
               <input
                 id="courseStartDate"
                 type="date"
-                required
                 disabled={isLoading}
                 value={courseStartDate}
                 onChange={(e) => setCourseStartDate(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
               />
+              {fieldErrors.courseStartDate && (
+                <p className="mt-1 text-xs text-red-600">{fieldErrors.courseStartDate[0]}</p>
+              )}
             </div>
 
             <div>
@@ -216,48 +278,158 @@ export default function SignUpPage() {
               <input
                 id="expectedGraduation"
                 type="date"
-                required
                 disabled={isLoading}
                 value={expectedGraduation}
                 onChange={(e) => setExpectedGraduation(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
               />
+              {fieldErrors.expectedGraduation && (
+                <p className="mt-1 text-xs text-red-600">{fieldErrors.expectedGraduation[0]}</p>
+              )}
             </div>
           </div>
 
-          {/* Conhecimentos (Skills) */}
-          <div>
-            <label htmlFor="skills" className="block text-sm font-medium text-neutral-800 mb-1">
-              Current Skills <span className="text-xs font-normal text-neutral-500">(comma-separated)</span>
-            </label>
-            <input
-              id="skills"
-              type="text"
-              disabled={isLoading}
-              value={skillsInput}
-              onChange={(e) => setSkillsInput(e.target.value)}
-              placeholder="HTML, CSS, JavaScript, Git"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
-            />
+          {/* Interactive Current Skills Picker */}
+          <div className="p-4 rounded-xl border border-neutral-200 bg-neutral-50/60 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-neutral-800">
+                Current Skills <span className="text-xs font-normal text-neutral-500">(click to select)</span>
+              </span>
+              <span className="text-xs font-semibold text-neutral-600">
+                {selectedSkills.length} selected
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {skillOptions.map((skill) => {
+                const active = selectedSkills.includes(skill);
+                return (
+                  <button
+                    key={skill}
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => toggleTag(skill, selectedSkills, setSelectedSkills)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#FFC72C] border-[#E5B020] text-neutral-900 font-semibold shadow-2xs'
+                        : 'bg-white border-neutral-300 text-neutral-700 hover:border-neutral-400'
+                    }`}
+                  >
+                    {active ? `✓ ${skill}` : `+ ${skill}`}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Optional custom skill input */}
+            <div className="flex gap-2 pt-1">
+              <input
+                type="text"
+                disabled={isLoading}
+                value={customSkill}
+                onChange={(e) => setCustomSkill(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomTag(customSkill, setCustomSkill, selectedSkills, setSelectedSkills);
+                  }
+                }}
+                placeholder="Add another skill..."
+                className="flex-1 px-3 py-1.5 rounded-lg border border-neutral-300 bg-white text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C]"
+              />
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() =>
+                  addCustomTag(customSkill, setCustomSkill, selectedSkills, setSelectedSkills)
+                }
+                className="px-3 py-1.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-xs font-semibold text-neutral-800 cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+
+            {fieldErrors.skills && (
+              <p className="text-xs text-red-600">{fieldErrors.skills[0]}</p>
+            )}
           </div>
 
-          {/* Interesses (Interests) */}
-          <div>
-            <label htmlFor="interests" className="block text-sm font-medium text-neutral-800 mb-1">
-              Topics You Want to Learn <span className="text-xs font-normal text-neutral-500">(comma-separated)</span>
-            </label>
-            <input
-              id="interests"
-              type="text"
-              disabled={isLoading}
-              value={interestsInput}
-              onChange={(e) => setInterestsInput(e.target.value)}
-              placeholder="Next.js, TypeScript, SQL"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
-            />
+          {/* Interactive Topics to Learn (Interests) Picker */}
+          <div className="p-4 rounded-xl border border-neutral-200 bg-neutral-50/60 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-neutral-800">
+                Topics You Want to Learn <span className="text-xs font-normal text-neutral-500">(click to select)</span>
+              </span>
+              <span className="text-xs font-semibold text-neutral-600">
+                {selectedInterests.length} selected
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {interestOptions.map((topic) => {
+                const active = selectedInterests.includes(topic);
+                return (
+                  <button
+                    key={topic}
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => toggleTag(topic, selectedInterests, setSelectedInterests)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#FFC72C] border-[#E5B020] text-neutral-900 font-semibold shadow-2xs'
+                        : 'bg-white border-neutral-300 text-neutral-700 hover:border-neutral-400'
+                    }`}
+                  >
+                    {active ? `✓ ${topic}` : `+ ${topic}`}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Optional custom interest input */}
+            <div className="flex gap-2 pt-1">
+              <input
+                type="text"
+                disabled={isLoading}
+                value={customInterest}
+                onChange={(e) => setCustomInterest(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomTag(
+                      customInterest,
+                      setCustomInterest,
+                      selectedInterests,
+                      setSelectedInterests
+                    );
+                  }
+                }}
+                placeholder="Add another topic..."
+                className="flex-1 px-3 py-1.5 rounded-lg border border-neutral-300 bg-white text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C]"
+              />
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() =>
+                  addCustomTag(
+                    customInterest,
+                    setCustomInterest,
+                    selectedInterests,
+                    setSelectedInterests
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-100 text-xs font-semibold text-neutral-800 cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+
+            {fieldErrors.interests && (
+              <p className="text-xs text-red-600">{fieldErrors.interests[0]}</p>
+            )}
           </div>
 
-          {/* Senha */}
+          {/* Password */}
           <div>
             <div className="flex items-center justify-between mb-1">
               <label htmlFor="password" className="block text-sm font-medium text-neutral-800">
@@ -274,16 +446,18 @@ export default function SignUpPage() {
             <input
               id="password"
               type={showPassword ? 'text' : 'password'}
-              required
               disabled={isLoading}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
               className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
             />
+            {fieldErrors.password && (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.password[0]}</p>
+            )}
           </div>
 
-          {/* Feedback visual */}
+          {/* Overall Feedback Banner */}
           {statusMessage && (
             <div
               className={`p-3 rounded-lg border text-xs font-medium ${
@@ -296,7 +470,7 @@ export default function SignUpPage() {
             </div>
           )}
 
-          {/* Botão Principal */}
+          {/* Submit Button */}
           <button
             type="submit"
             disabled={isLoading}
@@ -306,7 +480,7 @@ export default function SignUpPage() {
           </button>
         </form>
 
-        {/* Link de volta para o Login */}
+        {/* Back to Login */}
         <p className="mt-6 text-center text-sm text-neutral-600">
           Already have an account?{' '}
           <Link
