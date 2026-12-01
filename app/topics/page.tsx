@@ -11,6 +11,7 @@ interface TopicRow {
   description: string;
   level: 'Beginner' | 'Intermediate' | 'Advanced';
   status: 'open' | 'completed';
+  created_by: string | null;
   mentor_name: string | null;
   requester_name: string | null;
 }
@@ -27,6 +28,7 @@ export default async function TopicsPage() {
       t.description,
       t.level,
       t.status,
+      t.created_by,
       mentor.name AS mentor_name,
       requester.name AS requester_name
     FROM topics t
@@ -39,7 +41,7 @@ export default async function TopicsPage() {
 
   return (
     <section className="space-y-10">
-      {/* Cabeçalho da Página */}
+      {/* Page Header */}
       <div className="border-b border-neutral-200 pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <span className="inline-block px-3 py-1 text-xs font-semibold uppercase tracking-wider bg-[#FFC72C]/25 text-neutral-900 rounded-full mb-3">
@@ -49,7 +51,7 @@ export default async function TopicsPage() {
             Available Study Topics
           </h1>
           <p className="text-neutral-600 mt-2 max-w-2xl text-sm sm:text-base">
-            Browse open requests or subjects led by senior students. Mark a topic as completed once the skill swap session is done.
+            Browse open requests or subjects led by senior students. Topic creators can mark their request as completed once the skill swap session is done.
           </p>
         </div>
 
@@ -69,6 +71,8 @@ export default async function TopicsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {topics.map((topic) => {
             const isCompleted = topic.status === 'completed';
+            const isCreator = Boolean(currentUser && topic.created_by === currentUser.id);
+            const completeAction = completeTopic.bind(null, topic.id, topic.slug);
 
             return (
               <article
@@ -80,7 +84,7 @@ export default async function TopicsPage() {
                 }`}
               >
                 <div className="space-y-3">
-                  {/* Linha superior: Categoria, Nível e Status */}
+                  {/* Top Row: Category, Level & Status */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
                       {topic.category}
@@ -109,7 +113,7 @@ export default async function TopicsPage() {
                     </div>
                   </div>
 
-                  {/* Título e Descrição */}
+                  {/* Title & Description */}
                   <h2 className="text-xl font-bold text-neutral-900">
                     {topic.title}
                   </h2>
@@ -118,7 +122,7 @@ export default async function TopicsPage() {
                   </p>
                 </div>
 
-                {/* Rodapé do Card */}
+                {/* Card Footer */}
                 <div className="mt-6 pt-4 border-t border-neutral-100 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
                     <div className="flex items-center gap-2">
@@ -150,14 +154,9 @@ export default async function TopicsPage() {
                       View details →
                     </Link>
 
-                    {/* Botão para concluir tópico (apenas usuários logados e tópicos abertos) */}
-                    {currentUser && !isCompleted && (
-                      <form
-                        action={async () => {
-                          'use server';
-                          await completeTopic(topic.id);
-                        }}
-                      >
+                    {/* Only the user who created the topic can mark it as completed */}
+                    {isCreator && !isCompleted && (
+                      <form action={completeAction}>
                         <button
                           type="submit"
                           className="px-3 py-1.5 rounded-lg border border-neutral-300 hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800 text-xs font-semibold text-neutral-700 transition cursor-pointer"

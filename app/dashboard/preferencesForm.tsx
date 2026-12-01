@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { updateStudentPreferences, type StudentProfile } from '@/app/actions/auth';
-import { updateProfileSchema } from '@/lib/validations/auth';
+// Add to imports in app/dashboard/PreferencesForm.tsx:
+import { updateProfileSchema, hasAtLeast18MonthsInCourse } from '@/lib/validations/auth';
 
 const AVAILABLE_TOPICS = [
   'HTML & CSS',
@@ -39,6 +40,8 @@ export default function PreferencesForm({ profile }: { profile: StudentProfile }
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [isError, setIsError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  const canBeMentor = hasAtLeast18MonthsInCourse(profile.course_start_date ?? '');
 
   function toggleTag(item: string, list: string[], setList: (next: string[]) => void) {
     if (list.includes(item)) {
@@ -151,14 +154,15 @@ export default function PreferencesForm({ profile }: { profile: StudentProfile }
 
             <button
               type="button"
-              disabled={isSaving}
+              disabled={isSaving || !canBeMentor}
               onClick={() => setStudentLevel('mentor')}
-              className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition cursor-pointer ${
-                studentLevel === 'mentor'
-                  ? 'border-[#FFC72C] bg-[#FFC72C]/20 text-neutral-900 font-semibold'
-                  : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'
-              }`}
-            >
+              className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition ${
+                !canBeMentor
+                  ? 'border-neutral-200 bg-neutral-100 text-neutral-400 cursor-not-allowed'
+                  : studentLevel === 'mentor'
+                  ? 'border-[#FFC72C] bg-[#FFC72C]/20 text-neutral-900 font-semibold cursor-pointer'
+                  : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50 cursor-pointer'
+              }`}>
               Senior Mentor
             </button>
           </div>

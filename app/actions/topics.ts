@@ -67,12 +67,9 @@ export async function createTopicRequest(data: CreateTopicInput) {
   redirect('/topics');
 }
 
-export async function completeTopic(topicId: string) {
+export async function completeTopic(topicId: string, slug?: string): Promise<void> {
   const user = await getCurrentUser();
-
-  if (!user) {
-    return { success: false, error: 'Unauthorized.' };
-  }
+  if (!user) return;
 
   try {
     await sql`
@@ -82,12 +79,40 @@ export async function completeTopic(topicId: string) {
         mentor_id = COALESCE(mentor_id, ${user.id}),
         completed_at = CURRENT_TIMESTAMP
       WHERE id = ${topicId}
+        AND created_by = ${user.id}
+        AND status = 'open'
     `;
   } catch (error) {
     console.error('Error completing topic:', error);
-    return { success: false, error: 'Failed to mark topic as completed.' };
+    return;
   }
 
   revalidatePath('/topics');
-  return { success: true };
+  if (slug) {
+    revalidatePath(`/topics/${slug}`);
+  }
+  revalidatePath('/topics/[slug]', 'page');
+  revalidatePath('/topics/[id]', 'page');
+}
+
+export async function assignMentorToTopic(topicId: string, slug: string): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) return;
+
+  try {
+    await sql`
+      UPDATE topics
+      SET mentor_id = ${user.id}
+      WHERE id = ${topicId}
+        AND status = 'open'
+    `;
+  } catch (error) {
+    console.error('Error assigning mentor:', error);
+    return;
+  }
+
+  revalidatePath('/topics');
+  revalidatePath(`/topics/${slug}`);
+  revalidatePath('/topics/[slug]', 'page');
+  revalidatePath('/topics/[id]', 'page');
 }

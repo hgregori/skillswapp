@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signupUser } from '@/app/actions/auth';
-import { signUpSchema } from '@/lib/validations/auth';
+import { signUpSchema, hasAtLeast18MonthsInCourse } from '@/lib/validations/auth';
 
 const AVAILABLE_TOPICS = [
   'HTML & CSS',
@@ -19,8 +19,7 @@ const AVAILABLE_TOPICS = [
   'Python',
   'UI/UX Design',
   'Algorithms & Logic',
-  'Software Architeture',
-  'Data Base'
+  'Software Architecture',
 ];
 
 export default function SignUpPage() {
@@ -44,6 +43,15 @@ export default function SignUpPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  const canBeMentor = hasAtLeast18MonthsInCourse(courseStartDate);
+
+  function handleCourseStartDateChange(newDate: string) {
+    setCourseStartDate(newDate);
+    if (!hasAtLeast18MonthsInCourse(newDate) && studentLevel === 'mentor') {
+      setStudentLevel('freshman');
+    }
+  }
 
   function toggleTag(item: string, list: string[], setList: (next: string[]) => void) {
     if (list.includes(item)) {
@@ -86,7 +94,6 @@ export default function SignUpPage() {
       interests: selectedInterests,
     };
 
-    // Immediate client-side validation check
     const clientCheck = signUpSchema.safeParse(payload);
     if (!clientCheck.success) {
       const flattened = clientCheck.error.flatten();
@@ -120,7 +127,6 @@ export default function SignUpPage() {
     }, 1200);
   }
 
-  // Merge preset options with any custom tags the user added
   const skillOptions = Array.from(new Set([...AVAILABLE_TOPICS, ...selectedSkills]));
   const interestOptions = Array.from(new Set([...AVAILABLE_TOPICS, ...selectedInterests]));
 
@@ -140,7 +146,7 @@ export default function SignUpPage() {
           </p>
         </div>
 
-        {/* Form (noValidate lets our Zod validator show clean messages for every empty field) */}
+        {/* Form */}
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {/* Full Name */}
           <div>
@@ -199,40 +205,6 @@ export default function SignUpPage() {
             </div>
           </div>
 
-          {/* Role Selector */}
-          <div>
-            <span className="block text-sm font-medium text-neutral-800 mb-1">
-              I am joining as a:
-            </span>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => setStudentLevel('freshman')}
-                className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition cursor-pointer ${
-                  studentLevel === 'freshman'
-                    ? 'border-[#FFC72C] bg-[#FFC72C]/20 text-neutral-900 font-semibold'
-                    : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'
-                }`}
-              >
-                Freshman
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => setStudentLevel('mentor')}
-                className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition cursor-pointer ${
-                  studentLevel === 'mentor'
-                    ? 'border-[#FFC72C] bg-[#FFC72C]/20 text-neutral-900 font-semibold'
-                    : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'
-                }`}
-              >
-                Senior Mentor
-              </button>
-            </div>
-          </div>
-
           {/* Course */}
           <div>
             <label htmlFor="course" className="block text-sm font-medium text-neutral-800 mb-1">
@@ -263,7 +235,7 @@ export default function SignUpPage() {
                 type="date"
                 disabled={isLoading}
                 value={courseStartDate}
-                onChange={(e) => setCourseStartDate(e.target.value)}
+                onChange={(e) => handleCourseStartDateChange(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#FFC72C] focus:border-transparent transition"
               />
               {fieldErrors.courseStartDate && (
@@ -287,6 +259,57 @@ export default function SignUpPage() {
                 <p className="mt-1 text-xs text-red-600">{fieldErrors.expectedGraduation[0]}</p>
               )}
             </div>
+          </div>
+
+          {/* Role Selector (placed right after Course Start Date so eligibility is intuitive) */}
+          <div>
+            <span className="block text-sm font-medium text-neutral-800 mb-1">
+              I am joining as a:
+            </span>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => setStudentLevel('freshman')}
+                className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition cursor-pointer ${
+                  studentLevel === 'freshman'
+                    ? 'border-[#FFC72C] bg-[#FFC72C]/20 text-neutral-900 font-semibold'
+                    : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'
+                }`}
+              >
+                Freshman
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading || !canBeMentor}
+                onClick={() => setStudentLevel('mentor')}
+                title={
+                  canBeMentor
+                    ? 'Eligible to be a Senior Mentor'
+                    : 'Requires at least 18 months in your course'
+                }
+                className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition ${
+                  !canBeMentor
+                    ? 'border-neutral-200 bg-neutral-100 text-neutral-400 cursor-not-allowed'
+                    : studentLevel === 'mentor'
+                    ? 'border-[#FFC72C] bg-[#FFC72C]/20 text-neutral-900 font-semibold cursor-pointer'
+                    : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50 cursor-pointer'
+                }`}
+              >
+                Senior Mentor
+              </button>
+            </div>
+
+            {!canBeMentor && (
+              <p className="mt-1.5 text-xs text-neutral-500">
+                Senior Mentor requires at least <strong>18 months</strong> since your Course Start Date.
+              </p>
+            )}
+
+            {fieldErrors.studentLevel && (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.studentLevel[0]}</p>
+            )}
           </div>
 
           {/* Interactive Current Skills Picker */}
@@ -321,7 +344,6 @@ export default function SignUpPage() {
               })}
             </div>
 
-            {/* Optional custom skill input */}
             <div className="flex gap-2 pt-1">
               <input
                 type="text"
@@ -386,7 +408,6 @@ export default function SignUpPage() {
               })}
             </div>
 
-            {/* Optional custom interest input */}
             <div className="flex gap-2 pt-1">
               <input
                 type="text"

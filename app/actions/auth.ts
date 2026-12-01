@@ -4,12 +4,15 @@ import { cookies } from 'next/headers';
 import { sql } from '@/lib/db.config';
 import bcrypt from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
+
 import {
   signUpSchema,
   updateProfileSchema,
+  hasAtLeast18MonthsInCourse,
   type SignUpInput,
   type UpdateProfileInput,
 } from '@/lib/validations/auth';
+
 
 
 export type UserRole = 'student' | 'admin';
@@ -229,6 +232,28 @@ export async function updateStudentPreferences(data: UpdateProfileInput) {
   const valid = parsed.data;
 
   try {
+    // Check stored course_start_date before allowing Senior Mentor role
+    if (valid.studentLevel === 'mentor') {
+      const userRows = await sql`
+        SELECT TO_CHAR(course_start_date, 'YYYY-MM-DD') AS course_start_date
+        FROM users
+        WHERE id = ${session.id}
+        LIMIT 1
+      `;
+
+      const startDate = userRows[0]?.course_start_date as string | null;
+
+      if (!startDate || !hasAtLeast18MonthsInCourse(startDate)) {
+        return {
+          success: false as const,
+          error: 'You need at least 18 months in your course to become a Senior Mentor.',
+          fieldErrors: {
+            studentLevel: ['At least 18 months in your course are required for Senior Mentor.'],
+          },
+        };
+      }
+    }
+
     await sql`
       UPDATE users
       SET
@@ -241,7 +266,6 @@ export async function updateStudentPreferences(data: UpdateProfileInput) {
       WHERE id = ${session.id}
     `;
 
-    // Refresh cookie in case the student updated their display name
     const updatedSession: SessionUser = {
       ...session,
       name: valid.name,
